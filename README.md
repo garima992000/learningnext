@@ -1,36 +1,119 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+    import axios from "axios";
+    import "../../css/products.css";
+    import Link from "next/link";
 
-## Getting Started
+    async function getProducts(search, page = 1, category) {
+    const limit = 10;
+    const skip = (page - 1) * limit;
+    let url = "";
 
-First, run the development server:
+    if (category && search) {
+        // url = `https://dummyjson.com/products/category/${category}?limit=${limit}&skip=${skip}`;
+        const res = await axios.get(
+        `https://dummyjson.com/products/category/${category}`,
+        );
+        const allProducts = res.data.products;
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+        const filteredProducts = allProducts.filter((product) =>
+        product.title.toLowerCase().includes(search.toLowerCase()),
+        );
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+        const paginatedProducts = filteredProducts.slice(skip, skip + limit);
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+        return {
+        products: paginatedProducts,
+        total: filteredProducts.length,
+        };
+    } else if (search) {
+        url = `https://dummyjson.com/products/search?q=${search}&limit=${limit}&skip=${skip}`;
+    } else if (category) {
+        url = `https://dummyjson.com/products/category/${category}?limit=${limit}&skip=${skip}`;
+    } else {
+        url = `https://dummyjson.com/products?limit=${limit}&skip=${skip}`;
+    }
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+    const response = await axios.get(url);
+    return response.data;
+    }
 
-## Learn More
+    async function getCategories() {
+    const res = await axios.get("https://dummyjson.com/products/categories");
+    return res.data;
+    }
 
-To learn more about Next.js, take a look at the following resources:
+    export default async function Page({ searchParams }) {
+    console.log(searchParams);
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+    const params = await searchParams;
+    const { q = "", page = 1, category } = params;
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+    console.log("Category->", category);
 
-## Deploy on Vercel
+    const categories = await getCategories();
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+    const currentPage = Number(page);
+    const data = await getProducts(q, currentPage, category);
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+    const totalPages = Math.ceil(data.total / 10);
+
+    return (
+        <>
+        <h1 className="title">Products List</h1>
+
+        <form className="searchForm">
+            {/* <input type="hidden" name="category" value={category||""}/> */}
+
+            <input type="text" name="q" placeholder="Search" defaultValue={q} />
+
+            <select name="category" defaultValue={category || ""}>
+            {categories.map((category) => (
+                <option key={category.slug} value={category.slug}>
+                {category.name}
+                </option>
+            ))}
+            </select>
+
+            <button type="submit">Search</button>
+        </form>
+
+        <ul className="productGrid">
+            {data.products.length > 0 ? (
+            data?.products?.map((product) => (
+                <li key={product.id} className="productCard">
+                <img src={product?.images[0]} height="50" width="50" />
+                <p>{product?.title}</p>
+                <p>{product?.price}</p>
+                <p>{product?.rating}</p>
+                </li>
+            ))
+            ) : (
+            <p>No Products Found</p>
+            )}
+        </ul>
+
+        <div className="pagination">
+            {currentPage > 1 && (
+            <Link
+                href={`?q=${q}&category=${category}&page=${currentPage - 1}`}
+                className="pageBtn"
+            >
+                Prev
+            </Link>
+            )}
+
+            <span className="pagination-text">
+            {currentPage} of {totalPages}
+            </span>
+
+            {currentPage < totalPages && (
+            <Link
+                href={`?q=${q}&category=${category}&page=${currentPage + 1}`}
+                className="pageBtn"
+            >
+                Next
+            </Link>
+            )}
+        </div>
+        </>
+    );
+    }
